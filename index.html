@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>簡易勤務表</title>
+<title>和也勤務表</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #fff; color: #222;
@@ -81,13 +81,57 @@
   .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #333; color: #fff;
     padding: 8px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; z-index: 30; }
   .toast.show { opacity: .92; }
+  /* パソコン用カレンダー */
+  #modeBtn { display: none; }
+  @media (min-width: 900px) and (min-height: 500px) { #modeBtn { display: flex; } }
+  body.cal .wrap { max-width: 1500px; }
+  body.cal .thead { display: none; }
+  body.cal footer .in { max-width: 1500px; }
+  .chead, .cweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .chead { position: sticky; top: 59px; z-index: 4; background: #b8f29b; border-bottom: 1px solid #8fcf74; }
+  .chead div { text-align: center; padding: 4px 0; font-size: 14px; }
+  .chead div:first-child { color: #e00000; } .chead div:last-child { color: #0019d6; }
+  .cweek { position: relative; border-bottom: 1px solid #bbb; user-select: none; }
+  .cday { border-right: 1px solid #d0d0d0; padding: 3px 6px; cursor: pointer; position: relative; min-width: 0; }
+  .cday:last-child { border-right: none; }
+  .cday.sun { background: #ffe1e1; } .cday.sat { background: #e0e8ff; } .cday.off { background: #dedede; }
+  .cday.out { opacity: .42; }
+  .cday:hover { box-shadow: inset 0 0 0 2px #8fcf74; }
+  .cday.sel { background: #c9f0b5; }
+  .cday .l1 { display: flex; align-items: center; gap: 6px; height: 24px; }
+  .cday .n { font-size: 16px; font-weight: 600; min-width: 24px; text-align: center; white-space: nowrap; }
+  .cday.sun .n { color: #e00000; } .cday.sat .n { color: #0019d6; }
+  .cday.today .n { background: #ffb300; color: #222; border-radius: 12px; padding: 1px 7px; }
+  .cday .h { font-size: 11px; color: #a33; flex: 1; } .cday.off .h { color: #555; }
+  .cday .z { font-size: 12px; color: #b04a00; font-weight: 600; margin-left: auto; white-space: nowrap; }
+  .cday .h, .cday .t, .cday .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cday .t { font-size: 14px; height: 19px; line-height: 19px; } .cday .m { font-size: 12px; height: 17px; line-height: 17px; color: #555; }
+  .cday .add { position: absolute; right: 4px; bottom: 3px; font-size: 12px; padding: 1px 7px; border-radius: 10px; opacity: 0; background: #fff; }
+  .cday:hover .add, .cday .add:focus { opacity: 1; }
+  .cbar { position: absolute; height: 23px; line-height: 23px; font-size: 13px; color: #fff; padding: 0 9px; cursor: grab;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; touch-action: none; }
+  .cbar.s { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+  .cbar.e { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+  .cbar.s::before, .cbar.e::after { content: ''; position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+  .cbar.s::before { left: 0; } .cbar.e::after { right: 0; }
+  .cbar:hover { filter: brightness(1.08); }
+  .cbar.ghost { opacity: .6; pointer-events: none; }
+  .chint { font-size: 13px; color: #555; padding: 7px 10px; background: #f7fbf4; }
+  .sw { display: flex; gap: 8px; margin: 4px 0 12px; }
+  .sw button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 3px solid #fff; }
+  .sw button.on { box-shadow: 0 0 0 3px #333; }
+  .dlg input[type=text], .dlg input[type=date] { width: 100%; font-size: 17px; padding: 8px; border: 1px solid #bbb;
+    border-radius: 8px; font-family: inherit; background: #fafafa; margin-bottom: 10px; }
+  button.del { color: #c00; flex: 1; }
+
   .loading { text-align: center; padding: 30px; color: #777; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="title"><div class="app">簡易勤務表</div><div class="ym" id="ym">----/--</div></div>
+    <div class="title"><div class="app">和也勤務表</div><div class="ym" id="ym">----/--</div></div>
+    <div class="hbtn today" id="modeBtn" title="表示の切り替え">一覧</div>
     <div class="hbtn" id="prev" title="前の月">◀</div>
     <div class="hbtn today" id="todayBtn" title="今月">今月</div>
     <div class="hbtn" id="next" title="次の月">▶</div>
@@ -121,6 +165,27 @@
     <div class="btns">
       <button class="sub" id="cancel">キャンセル</button>
       <button class="main" id="save">保存</button>
+    </div>
+  </div>
+</div>
+<div class="mask" id="jMask">
+  <div class="dlg">
+    <h2 id="jHead">仕事を入れる</h2>
+    <label for="jTitle">仕事内容</label>
+    <input type="text" id="jTitle" list="jList" maxlength="200" placeholder="例）〇〇の組立" autocomplete="off">
+    <datalist id="jList"></datalist>
+    <div class="times">
+      <div><label for="jStart">開始日</label><input type="date" id="jStart"></div>
+      <div><label for="jEnd">終了日</label><input type="date" id="jEnd"></div>
+    </div>
+    <label>色</label><div class="sw" id="jSw"></div>
+    <label for="jMemo">メモ</label>
+    <textarea id="jMemo" maxlength="1000"></textarea>
+    <div class="calc" id="jErr" style="color:#d00000"></div>
+    <div class="btns">
+      <button class="del" id="jDel">削除</button>
+      <button class="sub" id="jCancel">キャンセル</button>
+      <button class="main" id="jSave">保存</button>
     </div>
   </div>
 </div>
@@ -207,8 +272,16 @@
   function shift(n) { if (!cur) return; let m = cur.m + n, y = cur.y; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } cur = { y, m }; load(); }
 
   // ---------- 表示 ----------
-  let entries = {}, holidays = {}, days = [];
+  let entries = {}, holidays = {}, days = [], jobs = [], titles = [];
+  const wide = matchMedia('(min-width: 900px) and (min-height: 500px)');
+  const isCal = () => wide.matches && localStorage.getItem('kinmu_mode') !== 'list';
   function render() {
+    const cal = isCal();
+    document.body.classList.toggle('cal', cal);
+    $('modeBtn').textContent = cal ? '一覧' : 'カレンダー';
+    if (cal) renderCal(); else renderList();
+  }
+  function renderList() {
     const list = $('list'); list.innerHTML = '';
     const today = ds(new Date());
     let T = { total: 0, inside: 0, outside: 0, night: 0 };
@@ -250,9 +323,185 @@
     days = []; for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
     $('list').innerHTML = '<div class="loading">読み込み中…</div>';
     const want = cur;
-    call('getRange', ds(s), ds(e)).then(r => { if (want !== cur) return; entries = r.entries || {}; holidays = r.holidays || {}; render(); })
+    call('getRange', ds(gridStart()), ds(gridEnd())).then(r => {
+      if (want !== cur) return;
+      entries = r.entries || {}; holidays = r.holidays || {}; jobs = r.jobs || []; titles = r.titles || []; render();
+    })
       .catch(err => { $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err)) + '</div>'; });
   }
+
+  // ---------- カレンダー（パソコン用） ----------
+  const COLORS = { '青': '#2f6fde', '緑': '#2e8b4a', '橙': '#d2691e', '赤': '#cc3344', '紫': '#7d4cc2', '水色': '#1287a0', '黄': '#8f7500', '灰': '#666666' };
+  const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const diff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
+  const gridStart = () => addD(days[0], -days[0].getDay());
+  const gridEnd = () => { const l = days[days.length - 1]; return addD(l, 6 - l.getDay()); };
+  const TOP = 68, LANE = 26;
+
+  function renderCal() {
+    const list = $('list'); list.innerHTML = '';
+    const today = ds(new Date()), p0 = ds(days[0]), p1 = ds(days[days.length - 1]);
+    const T = { total: 0, inside: 0, outside: 0, night: 0 };
+    const hint = document.createElement('div'); hint.className = 'chint';
+    hint.textContent = '日付を横になぞる → 仕事の線を引く ／ 線をクリック → 直す・消す ／ 線をつかむ → 動かす、端を引く → 伸び縮み ／ 日付をクリック → 出社・退社';
+    const head = document.createElement('div'); head.className = 'chead';
+    WD.forEach(w => { const x = document.createElement('div'); x.textContent = w; head.appendChild(x); });
+    list.append(hint, head);
+    for (let w = gridStart(); w <= gridEnd(); w = addD(w, 7)) {
+      const week = document.createElement('div'); week.className = 'cweek';
+      for (let i = 0; i < 7; i++) {
+        const d = addD(w, i), key = ds(d), e = entries[key] || {}, c = calcDay(e);
+        const out = key < p0 || key > p1;
+        if (c && !out) { T.total += c.total; T.inside += c.inside; T.outside += c.outside; T.night += c.night; }
+        const cell = document.createElement('div');
+        cell.className = 'cday' + (e.off ? ' off' : d.getDay() === 0 || holidays[key] ? ' sun' : d.getDay() === 6 ? ' sat' : '') +
+          (key === today ? ' today' : '') + (out ? ' out' : '');
+        cell.dataset.d = key;
+        const n = d.getDate() === 1 || key === p0 ? (d.getMonth() + 1) + '/' + d.getDate() : d.getDate();
+        cell.innerHTML = '<div class="l1"><span class="n">' + n + '</span><span class="h">' +
+          esc(holidays[key] || (e.off ? '会社指定休日' : '')) + '</span>' +
+          (c && c.outside > 0 ? '<span class="z">残業' + c.outside + '分</span>' : '') + '</div>' +
+          '<div class="t">' + (e.in || e.out ? (e.in || '--:--') + ' – ' + (e.out || '--:--') : '') + '</div>' +
+          '<div class="m"></div><button class="add" title="この日に仕事を入れる">＋仕事</button>';
+        const m = cell.querySelector('.m'); m.textContent = e.memo || ''; m.title = e.memo || '';
+        week.appendChild(cell);
+      }
+      drawBars(week, ds(w), jobs);
+      list.appendChild(week);
+    }
+    $('tTotal').textContent = fmt(T.total); $('tIn').textContent = fmt(T.inside);
+    $('tOut').textContent = fmt(T.outside); $('tNight').textContent = fmt(T.night);
+    const tc = list.querySelector('.cday.today');
+    if (tc && firstLoad) tc.scrollIntoView({ block: 'center' });
+    firstLoad = false;
+  }
+  function drawBars(week, w0, src, ghostId) {
+    week.querySelectorAll('.cbar').forEach(b => b.remove());
+    const w1 = ds(addD(pd(w0), 6)), lanes = [];
+    src.filter(j => j.start <= w1 && j.end >= w0)
+      .sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : a.end > b.end ? -1 : a.end < b.end ? 1 : a.id < b.id ? -1 : 1)
+      .forEach(j => {
+        const a = Math.max(0, diff(w0, j.start)), b = Math.min(6, diff(w0, j.end));
+        let l = lanes.findIndex(x => x < a); if (l < 0) l = lanes.length; lanes[l] = b;
+        const bar = document.createElement('div');
+        bar.className = 'cbar' + (j.start >= w0 ? ' s' : '') + (j.end <= w1 ? ' e' : '') + (j.id === ghostId ? ' ghost' : '');
+        bar.dataset.id = j.id; bar.textContent = j.title; bar.title = j.title + (j.memo ? '\n' + j.memo : '');
+        bar.style.cssText = 'left:calc(' + (a / 7 * 100) + '% + 3px);width:calc(' + ((b - a + 1) / 7 * 100) + '% - 7px);top:' +
+          (TOP + l * LANE) + 'px;background:' + (COLORS[j.color] || COLORS['青']);
+        week.appendChild(bar);
+      });
+    week.style.minHeight = Math.max(122, TOP + lanes.length * LANE + 24) + 'px';
+  }
+  function redraw(src, ghostId) {
+    document.querySelectorAll('.cweek').forEach(w => drawBars(w, w.firstElementChild.dataset.d, src, ghostId));
+  }
+  function dateAt(x, y) {
+    for (const c of document.querySelectorAll('.cday')) {
+      const r = c.getBoundingClientRect();
+      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return c.dataset.d;
+    }
+    return null;
+  }
+
+  // なぞる・つかむ
+  let drag = null;
+  $('list').addEventListener('pointerdown', ev => {
+    if (!isCal() || ev.button !== 0 || ev.target.closest('.add')) return;
+    const from = dateAt(ev.clientX, ev.clientY); if (!from) return;
+    const bar = ev.target.closest('.cbar');
+    if (bar) {
+      const job = jobs.find(j => j.id === bar.dataset.id), r = bar.getBoundingClientRect();
+      const kind = bar.classList.contains('e') && r.right - ev.clientX <= 8 ? 'end' : bar.classList.contains('s') && ev.clientX - r.left <= 8 ? 'start' : 'move';
+      drag = { kind, job, from, to: from, next: null };
+    } else drag = { kind: 'new', from, to: from };
+    ev.preventDefault();
+  });
+  addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const to = dateAt(ev.clientX, ev.clientY); if (!to || to === drag.to) return;
+    drag.to = to;
+    if (drag.kind === 'new') {
+      const [a, b] = [drag.from, to].sort();
+      document.querySelectorAll('.cday').forEach(c => c.classList.toggle('sel', a !== b && c.dataset.d >= a && c.dataset.d <= b));
+      return;
+    }
+    const n = { ...drag.job }, k = diff(drag.from, to);
+    if (drag.kind === 'move') { n.start = ds(addD(pd(n.start), k)); n.end = ds(addD(pd(n.end), k)); }
+    else if (drag.kind === 'end') n.end = to < n.start ? n.start : to;
+    else n.start = to > n.end ? n.end : to;
+    drag.next = n;
+    redraw(jobs.map(j => j.id === n.id ? n : j), n.id);
+  });
+  addEventListener('pointerup', () => {
+    if (!drag) return;
+    const g = drag; drag = null;
+    document.querySelectorAll('.cday.sel').forEach(c => c.classList.remove('sel'));
+    if (g.kind === 'new') {
+      if (g.from === g.to) openDlg(pd(g.from)); else { const [a, b] = [g.from, g.to].sort(); openJob(null, a, b); }
+    } else if (!g.next) openJob(g.job);
+    else if (g.next.start === g.job.start && g.next.end === g.job.end) redraw(jobs);
+    else putJob(g.next).catch(() => {});
+  });
+  addEventListener('pointercancel', () => { if (drag) { drag = null; render(); } });
+  $('list').addEventListener('click', ev => {
+    const b = ev.target.closest('.add'); if (!b) return;
+    const d = b.closest('.cday').dataset.d; openJob(null, d, d);
+  });
+
+  /** 先に画面を変えて、保存に失敗したら戻す */
+  function putJob(n) {
+    const old = jobs.find(j => j.id === n.id);
+    jobs = old ? jobs.map(j => j.id === n.id ? n : j) : jobs.concat(n);
+    redraw(jobs);
+    return call('saveJob', n).then(() => {
+      titles = [{ title: n.title, color: n.color }].concat(titles.filter(t => t.title !== n.title)); toast('保存しました');
+    }).catch(err => {
+      jobs = old ? jobs.map(j => j.id === n.id ? old : j) : jobs.filter(j => j.id !== n.id);
+      redraw(jobs); toast('保存に失敗：' + err.message); throw err;
+    });
+  }
+
+  let jEdit = null, jColor = '青';
+  Object.keys(COLORS).forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = c; b.setAttribute('aria-label', c);
+    b.style.background = COLORS[c]; b.dataset.c = c; b.onclick = () => setColor(c); $('jSw').appendChild(b);
+  });
+  function setColor(c) { jColor = COLORS[c] ? c : '青'; document.querySelectorAll('#jSw button').forEach(b => b.classList.toggle('on', b.dataset.c === jColor)); }
+  function openJob(job, a, b) {
+    jEdit = job;
+    $('jHead').textContent = job ? '仕事を直す' : '仕事を入れる';
+    $('jTitle').value = job ? job.title : ''; $('jMemo').value = job ? job.memo || '' : '';
+    $('jStart').value = job ? job.start : a; $('jEnd').value = job ? job.end : b;
+    setColor(job ? job.color : Object.keys(COLORS).find(c => !jobs.some(j => j.color === c)) || '青'); // まだ使っていない色から $('jErr').textContent = '';
+    $('jDel').style.display = job ? '' : 'none'; $('jDel').textContent = '削除';
+    $('jList').innerHTML = ''; titles.forEach(t => { const o = document.createElement('option'); o.value = t.title; $('jList').appendChild(o); });
+    $('jMask').classList.add('show'); $('jTitle').focus();
+  }
+  const closeJob = () => $('jMask').classList.remove('show');
+  $('jTitle').oninput = () => { const t = titles.find(x => x.title === $('jTitle').value); if (t) setColor(t.color); };
+  $('jTitle').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) $('jSave').click(); };
+  $('jCancel').onclick = closeJob;
+  $('jMask').onpointerdown = ev => { if (ev.target === $('jMask')) closeJob(); };
+  $('jSave').onclick = () => {
+    const n = { id: jEdit ? jEdit.id : crypto.randomUUID(), title: $('jTitle').value.trim(), start: $('jStart').value, end: $('jEnd').value,
+      color: jColor, memo: $('jMemo').value.trim() };
+    if (!n.title) { $('jErr').textContent = '仕事内容を入れてください'; return; }
+    if (!n.start || !n.end) { $('jErr').textContent = '日付を入れてください'; return; }
+    if (n.start > n.end) { $('jErr').textContent = '終了日が開始日より前になっています'; return; }
+    $('jSave').disabled = true;
+    putJob(n).then(closeJob).catch(err => { $('jErr').textContent = '保存できませんでした：' + err.message; })
+      .finally(() => { $('jSave').disabled = false; });
+  };
+  $('jDel').onclick = () => {
+    if ($('jDel').textContent === '削除') { $('jDel').textContent = '本当に削除'; return; }
+    const id = jEdit.id; $('jDel').disabled = true;
+    call('deleteJob', id).then(() => { jobs = jobs.filter(j => j.id !== id); redraw(jobs); closeJob(); toast('削除しました'); })
+      .catch(err => { $('jErr').textContent = '削除できませんでした：' + err.message; }).finally(() => { $('jDel').disabled = false; });
+  };
+  addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeJob(); $('mask').classList.remove('show'); } });
+  $('modeBtn').onclick = () => { localStorage.setItem('kinmu_mode', isCal() ? 'list' : 'cal'); firstLoad = true; if (cfg) render(); };
+  wide.addEventListener('change', () => { if (cfg && days.length) render(); });
 
   // ---------- 入力 ----------
   let editing = null;

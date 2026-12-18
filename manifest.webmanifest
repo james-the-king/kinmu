@@ -1,5 +1,5 @@
 {
-  "name": "簡易勤務表", "short_name": "勤務表", "lang": "ja",
+  "name": "和也勤務表", "short_name": "勤務表", "lang": "ja",
   "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#ffffff", "theme_color": "#e6e6e6",
   "icons": [
