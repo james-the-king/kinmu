@@ -449,13 +449,14 @@
     const d = b.closest('.cday').dataset.d; openJob(null, d, d);
   });
 
+  const syncMsg = r => r && r.sync === false ? '（Googleカレンダーには次の保存のときに出し直します）' : '';
   /** 先に画面を変えて、保存に失敗したら戻す */
   function putJob(n) {
     const old = jobs.find(j => j.id === n.id);
     jobs = old ? jobs.map(j => j.id === n.id ? n : j) : jobs.concat(n);
     redraw(jobs);
-    return call('saveJob', n).then(() => {
-      titles = [{ title: n.title, color: n.color }].concat(titles.filter(t => t.title !== n.title)); toast('保存しました');
+    return call('saveJob', n).then(r => {
+      titles = [{ title: n.title, color: n.color }].concat(titles.filter(t => t.title !== n.title)); toast('保存しました' + syncMsg(r));
     }).catch(err => {
       jobs = old ? jobs.map(j => j.id === n.id ? old : j) : jobs.filter(j => j.id !== n.id);
       redraw(jobs); toast('保存に失敗：' + err.message); throw err;
@@ -496,7 +497,7 @@
   $('jDel').onclick = () => {
     if ($('jDel').textContent === '削除') { $('jDel').textContent = '本当に削除'; return; }
     const id = jEdit.id; $('jDel').disabled = true;
-    call('deleteJob', id).then(() => { jobs = jobs.filter(j => j.id !== id); redraw(jobs); closeJob(); toast('削除しました'); })
+    call('deleteJob', id).then(r => { jobs = jobs.filter(j => j.id !== id); redraw(jobs); closeJob(); toast('削除しました' + syncMsg(r)); })
       .catch(err => { $('jErr').textContent = '削除できませんでした：' + err.message; }).finally(() => { $('jDel').disabled = false; });
   };
   addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeJob(); $('mask').classList.remove('show'); } });
