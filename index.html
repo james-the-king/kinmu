@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#e6e6e6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>簡易勤務表</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #222;
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header { position: sticky; top: 0; z-index: 5; background: #e6e6e6; border-bottom: 1px solid #c8c8c8;
+    display: flex; align-items: center; padding: 8px 10px; gap: 6px; }
+  .title { flex: 1; line-height: 1.15; }
+  .title .app { font-size: 22px; font-weight: 600; }
+  .title .ym { font-size: 18px; color: #333; }
+  .hbtn { width: 46px; height: 42px; border: 1px solid #b9b9b9; border-radius: 8px; background: #f4f4f4;
+    font-size: 18px; color: #555; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .hbtn:active { background: #ddd; }
+  .hbtn.today { width: auto; padding: 0 10px; font-size: 14px; }
+
+  .thead, .row { display: grid; grid-template-columns: 22% 17% 17% 1fr; }
+  .thead { position: sticky; top: 59px; z-index: 4; background: #b8f29b; border-bottom: 1px solid #8fcf74; }
+  .thead div { text-align: center; font-size: 15px; padding: 5px 0; border-right: 1px solid #8fcf74; }
+  .thead div:last-child { border-right: none; }
+
+  main { flex: 1; padding-bottom: 64px; }
+  .row { min-height: 62px; border-bottom: 1px solid #c6c6c6; cursor: pointer; }
+  .row > div { border-right: 1px solid #c6c6c6; }
+  .row > div:last-child { border-right: none; }
+  .cell-date { padding: 5px 6px; display: flex; align-items: center; }
+  .dbtn { width: 100%; height: 48px; border-radius: 3px; background: #dcdcdc;
+    box-shadow: 0 2px 0 #9e9e9e, inset 0 1px 0 #f5f5f5; display: flex; align-items: center; justify-content: center;
+    font-size: 19px; color: #333; }
+  .dbtn small { font-size: 11px; margin-left: 3px; }
+  .cell-t { display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .cell-m { padding: 6px 8px; font-size: 15px; white-space: pre-wrap; word-break: break-all; }
+  .cell-m .w { font-size: 12px; color: #666; display: block; margin-top: 3px; }
+
+  .row.sun  { background: #ffabab; } .row.sun .dbtn  { background: #e9a3a3; color: #e00000; }
+  .row.sat  { background: #8dabff; } .row.sat .dbtn  { background: #8ea5e8; color: #0019d6; }
+  .row.off  { background: #d6d6d6; } .row.off .dbtn  { background: #c9c9c9; color: #333; }
+  .row.today .dbtn { outline: 3px solid #ffb300; }
+
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: #b8f29b; border-top: 1px solid #8fcf74; z-index: 5; }
+  footer .in { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+  footer .in div { text-align: center; border-right: 1px solid #8fcf74; padding: 3px 0 5px; }
+  footer .in div:last-child { border-right: none; }
+  footer .l { font-size: 14px; } footer .v { font-size: 17px; }
+
+  /* 入力ダイアログ */
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end;
+    justify-content: center; z-index: 20; }
+  .mask.show { display: flex; }
+  .dlg { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 16px 16px 22px; }
+  @media (min-width: 700px) { .mask { align-items: center; } .dlg { border-radius: 14px; } }
+  .dlg h2 { margin: 0 0 12px; font-size: 19px; }
+  .times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dlg label { font-size: 13px; color: #555; display: block; margin-bottom: 3px; }
+  .dlg input[type=time], .dlg textarea { width: 100%; font-size: 20px; padding: 8px; border: 1px solid #bbb;
+    border-radius: 8px; font-family: inherit; background: #fafafa; }
+  .dlg textarea { font-size: 16px; height: 70px; resize: vertical; }
+  .quick { display: flex; gap: 8px; margin: 10px 0; }
+  .quick button { flex: 1; }
+  .chk { display: flex; align-items: center; gap: 8px; margin: 10px 0 14px; font-size: 16px; }
+  .chk input { width: 22px; height: 22px; }
+  .btns { display: flex; gap: 10px; }
+  button { font-size: 16px; padding: 11px; border-radius: 8px; border: 1px solid #aaa; background: #f2f2f2;
+    font-family: inherit; cursor: pointer; }
+  button.main { background: #4caf50; border-color: #3d8f40; color: #fff; flex: 2; font-weight: 600; }
+  button.sub { flex: 1; }
+  .calc { font-size: 13px; color: #555; margin-top: 6px; min-height: 18px; }
+
+  .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #333; color: #fff;
+    padding: 8px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; z-index: 30; }
+  .toast.show { opacity: .92; }
+  .loading { text-align: center; padding: 30px; color: #777; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title"><div class="app">簡易勤務表</div><div class="ym" id="ym">----/--</div></div>
+    <div class="hbtn" id="prev" title="前の月">◀</div>
+    <div class="hbtn today" id="todayBtn" title="今月">今月</div>
+    <div class="hbtn" id="next" title="次の月">▶</div>
+  </header>
+  <div class="thead"><div>日付</div><div>出社時刻</div><div>退社時刻</div><div>備考</div></div>
+  <main id="list"><div class="loading">読み込み中…</div></main>
+</div>
+
+<footer><div class="in">
+  <div><div class="l">合計</div><div class="v" id="tTotal">00:00</div></div>
+  <div><div class="l">時間内</div><div class="v" id="tIn">00:00</div></div>
+  <div><div class="l">時間外</div><div class="v" id="tOut">00:00</div></div>
+  <div><div class="l">深夜時間</div><div class="v" id="tNight">00:00</div></div>
+</div></footer>
+
+<div class="mask" id="mask">
+  <div class="dlg">
+    <h2 id="dTitle">--</h2>
+    <div class="times">
+      <div><label>出社時刻</label><input type="time" id="fIn"></div>
+      <div><label>退社時刻</label><input type="time" id="fOut"></div>
+    </div>
+    <div class="calc" id="fCalc"></div>
+    <div class="quick">
+      <button id="qTeiji">定時</button>
+      <button id="qClear">時刻クリア</button>
+    </div>
+    <label>備考（一言メモ）</label>
+    <textarea id="fMemo" placeholder="例）残業40分"></textarea>
+    <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
+    <div class="btns">
+      <button class="sub" id="cancel">キャンセル</button>
+      <button class="main" id="save">保存</button>
+    </div>
+  </div>
+</div>
+<div class="mask" id="kMask">
+  <div class="dlg">
+    <h2>合言葉を入れてください</h2>
+    <div class="calc" style="margin-bottom:8px">この端末では最初の1回だけです。スプレッドシート「勤務表」の「合言葉」シートからコピーして貼ってください。</div>
+    <input type="password" id="kIn" autocomplete="off" style="width:100%;font-size:18px;padding:10px;border:1px solid #bbb;border-radius:8px">
+    <div class="calc" id="kErr" style="color:#d00000"></div>
+    <div class="btns" style="margin-top:10px"><button class="main" id="kOk">開く</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const WD = ['日','月','火','水','木','金','土'];
+  const $ = id => document.getElementById(id);
+
+  // ---------- サーバー呼び出し（合言葉つき） ----------
+  const API = 'https://script.google.com/macros/s/AKfycbz4dTczgoapcswpUz5XojWIvkQyO5KAiqv7MpwwtpojjuZNTdkkmZ394JIYRMObGf4EWA/exec';
+  const KEY = 'kinmu_key';
+  async function post(key, fn, args) {
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify({ key, fn, args }) }); // text/plain で送る
+    if (!r.ok) throw new Error('通信エラー ' + r.status);
+    return r.json();
+  }
+  async function call(fn, ...args) {
+    const r = await post(localStorage.getItem(KEY) || '', fn, args);
+    if (r.error === 'key') { askKey('合言葉が変わっています。入れ直してください。'); throw new Error('合言葉が違います'); }
+    if (r.error) throw new Error('サーバーのエラー（' + r.error + '）');
+    return r.ok;
+  }
+  function askKey(msg) { $('kErr').textContent = msg || ''; $('kMask').classList.add('show'); }
+  $('kOk').onclick = async () => {
+    const k = $('kIn').value.trim();
+    if (!k) return;
+    $('kOk').disabled = true; $('kErr').textContent = '確認中…';
+    try {
+      const r = await post(k, 'getConfig', []);
+      if (r.error === 'key') { $('kErr').textContent = '合言葉が違います'; return; }
+      if (r.error) throw new Error(r.error);
+      localStorage.setItem(KEY, k); $('kIn').value = '';
+      $('kMask').classList.remove('show'); start(r.ok);
+    } catch (e) { $('kErr').textContent = 'つながりませんでした：' + e.message; }
+    finally { $('kOk').disabled = false; }
+  };
+  $('kIn').onkeydown = ev => { if (ev.key === 'Enter') $('kOk').click(); };
+
+  // ---------- 時間計算 ----------
+  const toMin = s => { if (!s) return null; const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+  const fmt = m => { m = Math.max(0, Math.round(m)); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const ov = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
+  let cfg = null;
+  function calcDay(e) {
+    const s = toMin(e && e.in), t0 = toMin(e && e.out);
+    if (s === null || t0 === null) return null;
+    const t = t0 <= s ? t0 + 1440 : t0; // 日またぎ対応
+    const wb = cfg.workBlocks.map(b => b.map(toMin));
+    const breaks = [];
+    for (let i = 0; i < wb.length - 1; i++) breaks.push([wb[i][1], wb[i + 1][0]]);
+    cfg.extraBreaks.forEach(b => breaks.push(b.map(toMin)));
+    let brk = 0; breaks.forEach(b => brk += ov(s, t, b[0], b[1]));
+    const total = (t - s) - brk;
+    let inside = 0; wb.forEach(b => inside += ov(s, t, b[0], b[1]));
+    let night = 0; cfg.nightBlocks.map(b => b.map(toMin)).forEach(b => night += ov(s, t, b[0], b[1]));
+    return { total, inside, outside: total - inside, night };
+  }
+
+  // ---------- 期間 ----------
+  let cur; // {y, m} 表示している「月」
+  const pad = n => String(n).padStart(2, '0');
+  const ds = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function periodOf(y, m) {
+    const c = cfg.closingDay;
+    if (!c) return [new Date(y, m - 1, 1), new Date(y, m, 0)];
+    return [new Date(y, m - 2, c + 1), new Date(y, m - 1, c)];
+  }
+  function monthOfToday() {
+    const d = new Date(); let y = d.getFullYear(), m = d.getMonth() + 1;
+    if (cfg.closingDay && d.getDate() > cfg.closingDay) { m++; if (m > 12) { m = 1; y++; } }
+    return { y, m };
+  }
+  function shift(n) { if (!cur) return; let m = cur.m + n, y = cur.y; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } cur = { y, m }; load(); }
+
+  // ---------- 表示 ----------
+  let entries = {}, holidays = {}, days = [];
+  function render() {
+    const list = $('list'); list.innerHTML = '';
+    const today = ds(new Date());
+    let T = { total: 0, inside: 0, outside: 0, night: 0 };
+    days.forEach(d => {
+      const key = ds(d), e = entries[key] || {};
+      const row = document.createElement('div');
+      let cls = 'row';
+      if (e.off) cls += ' off';
+      else if (d.getDay() === 0 || holidays[key]) cls += ' sun';
+      else if (d.getDay() === 6) cls += ' sat';
+      if (key === today) cls += ' today';
+      row.className = cls;
+      const c = calcDay(e);
+      if (c) { T.total += c.total; T.inside += c.inside; T.outside += c.outside; T.night += c.night; }
+      let memo = esc(e.memo || '');
+      if (!memo && e.off) memo = '会社指定休日';
+      if (!memo && holidays[key]) memo = esc(holidays[key]);
+      row.innerHTML =
+        '<div class="cell-date"><div class="dbtn">' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) +
+        '<small>' + WD[d.getDay()] + '</small></div></div>' +
+        '<div class="cell-t">' + (e.in || '') + '</div>' +
+        '<div class="cell-t">' + (e.out || '') + '</div>' +
+        '<div class="cell-m">' + memo + '</div>';
+      row.onclick = () => openDlg(d);
+      list.appendChild(row);
+    });
+    $('tTotal').textContent = fmt(T.total); $('tIn').textContent = fmt(T.inside);
+    $('tOut').textContent = fmt(T.outside); $('tNight').textContent = fmt(T.night);
+    const tr = list.querySelector('.row.today');
+    if (tr && firstLoad) { tr.scrollIntoView({ block: 'center' }); }
+    firstLoad = false;
+  }
+  const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+  let firstLoad = true;
+  function load() {
+    $('ym').textContent = cur.y + '/' + pad(cur.m);
+    const [s, e] = periodOf(cur.y, cur.m);
+    days = []; for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
+    $('list').innerHTML = '<div class="loading">読み込み中…</div>';
+    const want = cur;
+    call('getRange', ds(s), ds(e)).then(r => { if (want !== cur) return; entries = r.entries || {}; holidays = r.holidays || {}; render(); })
+      .catch(err => { $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err)) + '</div>'; });
+  }
+
+  // ---------- 入力 ----------
+  let editing = null;
+  function openDlg(d) {
+    editing = ds(d); const e = entries[editing] || {};
+    $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
+    $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
+    $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off;
+    updCalc(); $('mask').classList.add('show');
+  }
+  function updCalc() {
+    const c = calcDay({ in: $('fIn').value, out: $('fOut').value });
+    $('fCalc').textContent = c ? '実働 ' + fmt(c.total) + '（時間内 ' + fmt(c.inside) + ' / 時間外 ' + fmt(c.outside) + '）' : '';
+  }
+  $('fIn').oninput = updCalc; $('fOut').oninput = updCalc;
+  $('qTeiji').onclick = () => { $('fIn').value = cfg.defaultIn; $('fOut').value = cfg.defaultOut; $('fOff').checked = false; updCalc(); };
+  $('qClear').onclick = () => { $('fIn').value = ''; $('fOut').value = ''; updCalc(); };
+  $('cancel').onclick = () => $('mask').classList.remove('show');
+  $('mask').onclick = ev => { if (ev.target === $('mask')) $('mask').classList.remove('show'); };
+  $('save').onclick = () => {
+    const d = { date: editing, in: $('fIn').value, out: $('fOut').value, memo: $('fMemo').value.trim(), off: $('fOff').checked };
+    $('save').disabled = true;
+    call('saveDay', d).then(() => {
+      if (!d.in && !d.out && !d.memo && !d.off) delete entries[editing]; else entries[editing] = d;
+      $('mask').classList.remove('show'); render(); toast('保存しました');
+    }).catch(err => toast('保存に失敗：' + err)).finally(() => $('save').disabled = false);
+  };
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
+
+  $('prev').onclick = () => shift(-1);
+  $('next').onclick = () => shift(1);
+  $('todayBtn').onclick = () => { if (!cfg) return; cur = monthOfToday(); firstLoad = true; load(); };
+
+  function start(c) { cfg = c; cur = monthOfToday(); firstLoad = true; load(); }
+  if (!localStorage.getItem(KEY)) { $('list').innerHTML = ''; askKey(); }
+  else call('getConfig').then(start).catch(err => {
+    $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err.message)) +
+      '<br><br><button onclick="location.reload()">もう一度</button></div>';
+  });
+})();
+</script>
+</body>
+</html>
