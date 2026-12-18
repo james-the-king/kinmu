@@ -59,7 +59,13 @@
   .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end;
     justify-content: center; z-index: 20; }
   .mask.show { display: flex; }
-  .dlg { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 16px 16px 22px; }
+  .dlg { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 16px 16px 22px;
+    max-height: 100%; overflow-y: auto; }
+  .wks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; } .wks:empty { display: none; }
+  .wks button { padding: 8px 12px; border-radius: 20px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wks button.on { color: #fff; font-weight: 600; border-color: transparent; }
+  .wadd { display: flex; gap: 8px; margin-bottom: 12px; } .wadd input { flex: 1; min-width: 0; font-size: 16px; padding: 9px;
+    border: 1px solid #bbb; border-radius: 8px; font-family: inherit; background: #fafafa; }
   @media (min-width: 700px) { .mask { align-items: center; } .dlg { border-radius: 14px; } }
   .dlg h2 { margin: 0 0 12px; font-size: 19px; }
   .times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -159,6 +165,9 @@
       <button id="qTeiji">定時</button>
       <button id="qClear">時刻クリア</button>
     </div>
+    <label for="wIn">仕事（前の日と同じなら線が伸びます）</label>
+    <div class="wks" id="wks"></div>
+    <div class="wadd"><input type="text" id="wIn" list="jList" maxlength="200" placeholder="例）12C A型#3" autocomplete="off"><button type="button" id="wAdd">追加</button></div>
     <label>備考（一言メモ）</label>
     <textarea id="fMemo" placeholder="例）残業40分"></textarea>
     <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
@@ -328,7 +337,7 @@
     days = []; for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
     $('list').innerHTML = '<div class="loading">読み込み中…</div>';
     const want = cur;
-    call('getRange', ds(gridStart()), ds(gridEnd())).then(r => {
+    call('getRange', ds(addD(gridStart(), -10)), ds(gridEnd())).then(r => {
       if (want !== cur) return;
       entries = r.entries || {}; holidays = r.holidays || {}; jobs = r.jobs || []; titles = r.titles || []; render();
     })
@@ -474,14 +483,16 @@
     b.style.background = COLORS[c]; b.dataset.c = c; b.onclick = () => setColor(c); $('jSw').appendChild(b);
   });
   function setColor(c) { jColor = COLORS[c] ? c : '青'; document.querySelectorAll('#jSw button').forEach(b => b.classList.toggle('on', b.dataset.c === jColor)); }
+  function fillList() { $('jList').innerHTML = ''; titles.forEach(t => { const o = document.createElement('option'); o.value = t.title; $('jList').appendChild(o); }); }
   function openJob(job, a, b) {
     jEdit = job;
     $('jHead').textContent = job ? '仕事を直す' : '仕事を入れる';
     $('jTitle').value = job ? job.title : ''; $('jMemo').value = job ? job.memo || '' : '';
     $('jStart').value = job ? job.start : a; $('jEnd').value = job ? job.end : b;
-    setColor(job ? job.color : Object.keys(COLORS).find(c => !jobs.some(j => j.color === c)) || '青'); // まだ使っていない色から $('jErr').textContent = '';
+    setColor(job ? job.color : Object.keys(COLORS).find(c => !jobs.some(j => j.color === c)) || '青'); // まだ使っていない色から
+    $('jErr').textContent = '';
     $('jDel').style.display = job ? '' : 'none'; $('jDel').textContent = '削除';
-    $('jList').innerHTML = ''; titles.forEach(t => { const o = document.createElement('option'); o.value = t.title; $('jList').appendChild(o); });
+    fillList();
     $('jMask').classList.add('show'); $('jTitle').focus();
   }
   const closeJob = () => $('jMask').classList.remove('show');
@@ -516,8 +527,39 @@
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
     $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off;
-    updCalc(); $('mask').classList.add('show');
+    openWorks(); updCalc(); $('mask').classList.add('show');
   }
+
+  // 仕事欄：その日の仕事と、前に仕事を入れた日（10日前まで）の仕事をボタンで出す
+  let works = [];
+  const same = s => s.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  function openWorks() {
+    const on = jobs.filter(j => j.start <= editing && j.end >= editing);
+    works = on.map(j => ({ id: j.id, title: j.title, color: j.color, on: true }));
+    const from = ds(addD(pd(editing), -10));
+    const before = jobs.filter(j => j.start < editing && j.end >= from).map(j => ({ j, last: j.end < editing ? j.end : ds(addD(pd(editing), -1)) }));
+    const last = before.map(b => b.last).sort().pop();
+    before.filter(b => b.last === last).forEach(b => {
+      if (!works.some(w => same(w.title) === same(b.j.title))) works.push({ title: b.j.title, color: b.j.color, on: false });
+    });
+    $('wIn').value = ''; fillList(); drawWorks();
+  }
+  function drawWorks() {
+    $('wks').innerHTML = '';
+    works.forEach(w => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = (w.on ? '✓ ' : '') + w.title;
+      b.classList.toggle('on', w.on); b.setAttribute('aria-pressed', w.on); if (w.on) b.style.background = COLORS[w.color] || COLORS['青'];
+      b.onclick = () => { w.on = !w.on; drawWorks(); }; $('wks').appendChild(b);
+    });
+  }
+  function addWork() {
+    const t = $('wIn').value.trim(); if (!t) return;
+    const w = works.find(x => same(x.title) === same(t));
+    if (w) w.on = true; else works.push({ title: t, color: (titles.find(x => same(x.title) === same(t)) || {}).color || '灰', on: true });
+    $('wIn').value = ''; drawWorks();
+  }
+  $('wAdd').onclick = addWork;
+  $('wIn').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addWork(); } };
   function updCalc() {
     const c = calcDay({ in: $('fIn').value, out: $('fOut').value, off: $('fOff').checked }, editing);
     $('fCalc').textContent = c ? '実働 ' + fmt(c.total) + '（時間内 ' + fmt(c.inside) + ' / 時間外 ' + fmt(c.outside) + '）' : '';
@@ -529,10 +571,18 @@
   $('mask').onclick = ev => { if (ev.target === $('mask')) $('mask').classList.remove('show'); };
   $('save').onclick = () => {
     const d = { date: editing, in: $('fIn').value, out: $('fOut').value, memo: $('fMemo').value.trim(), off: $('fOff').checked };
+    addWork(); // 「追加」を押し忘れても入るように
+    const w = { add: works.filter(x => x.on && !x.id).map(x => x.title), del: works.filter(x => !x.on && x.id).map(x => x.id) };
+    const job = w.add.length || w.del.length;
     $('save').disabled = true;
-    call('saveDay', d).then(() => {
+    call('saveDay', job ? { ...d, works: w } : d).then(r => {
       if (!d.in && !d.out && !d.memo && !d.off) delete entries[editing]; else entries[editing] = d;
-      $('mask').classList.remove('show'); render(); toast('保存しました');
+      
+      if (job && r && r.ups) {
+        jobs = jobs.filter(j => !r.dels.includes(j.id) && !r.ups.some(u => u.id === j.id)).concat(r.ups);
+        r.ups.forEach(u => { titles = [{ title: u.title, color: u.color }].concat(titles.filter(t => t.title !== u.title)); });
+      }
+      $('mask').classList.remove('show'); render(); toast('保存しました' + syncMsg(r));
     }).catch(err => toast('保存に失敗：' + err)).finally(() => $('save').disabled = false);
   };
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
