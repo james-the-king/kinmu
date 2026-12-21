@@ -211,6 +211,7 @@
     <label>備考（一言メモ）</label>
     <textarea id="fMemo" placeholder="例）残業40分"></textarea>
     <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
+    <div class="chk"><input type="checkbox" id="fOn"><label for="fOn" style="margin:0;font-size:16px;color:#222">会社指定出勤日（土日でも平日と同じ計算）</label></div>
     <div class="btns">
       <button class="sub" id="cancel">キャンセル</button>
       <button class="main" id="save">保存</button>
@@ -295,8 +296,8 @@
   let cfg = null;
   // 2025-10-20 までの定時（8:00〜16:45、昼45分。残業の前に15分休憩）
   const OLD = { until: '2025-10-20', workBlocks: [['08:00', '12:00'], ['12:45', '16:45']], extraBreaks: [['16:45', '17:00']] };
-  /** 土日と会社指定休日の出勤は、全部「時間外」に数える */
-  const isRest = (e, key) => !!(e && e.off) || [0, 6].includes(new Date(key + 'T00:00:00').getDay());
+  /** 土日と会社指定休日の出勤は、全部「時間外」に数える。会社指定出勤日は土日でも平日と同じ */
+  const isRest = (e, key) => !(e && e.on) && (!!(e && e.off) || [0, 6].includes(new Date(key + 'T00:00:00').getDay()));
   function calcDay(e, key) {
     const s = toMin(e && e.in), t0 = toMin(e && e.out);
     if (s === null || t0 === null) return null;
@@ -347,7 +348,8 @@
       const key = ds(d), e = entries[key] || {};
       const row = document.createElement('div');
       let cls = 'row';
-      if (e.off) cls += ' off';
+      if (e.on) cls += ''; // 平日と同じ白
+      else if (e.off) cls += ' off';
       else if (d.getDay() === 0 || holidays[key]) cls += ' sun';
       else if (d.getDay() === 6) cls += ' sat';
       if (key === today) cls += ' today';
@@ -355,6 +357,7 @@
       const c = calcDay(e, key);
       if (c) { T.total += c.total; T.inside += c.inside; T.outside += c.outside; T.night += c.night; }
       let memo = esc(e.memo || '');
+      if (!memo && e.on) memo = '会社指定出勤日';
       if (!memo && e.off) memo = '会社指定休日';
       if (!memo && holidays[key]) memo = esc(holidays[key]);
       row.innerHTML =
@@ -413,12 +416,12 @@
         const out = key < p0 || key > p1;
         if (c && !out) { T.total += c.total; T.inside += c.inside; T.outside += c.outside; T.night += c.night; }
         const cell = document.createElement('div');
-        cell.className = 'cday' + (e.off ? ' off' : d.getDay() === 0 || holidays[key] ? ' sun' : d.getDay() === 6 ? ' sat' : '') +
+        cell.className = 'cday' + (e.on ? '' : e.off ? ' off' : d.getDay() === 0 || holidays[key] ? ' sun' : d.getDay() === 6 ? ' sat' : '') +
           (key === today ? ' today' : '') + (out ? ' out' : '');
         cell.dataset.d = key;
         const n = d.getDate() === 1 || key === p0 ? (d.getMonth() + 1) + '/' + d.getDate() : d.getDate();
         cell.innerHTML = '<div class="l1"><span class="n">' + n + '</span><span class="h">' +
-          esc(holidays[key] || (e.off ? '会社指定休日' : '')) + '</span>' +
+          esc(e.on ? '会社指定出勤日' : holidays[key] || (e.off ? '会社指定休日' : '')) + '</span>' +
           (c && c.outside > 0 ? '<span class="z">残業' + c.outside + '分</span>' : '') + '</div>' +
           '<div class="t">' + (e.in || e.out ? (e.in || '--:--') + ' – ' + (e.out || '--:--') : '') + '</div>' +
           '<div class="m"></div><button class="add" title="この日に仕事を入れる">＋仕事</button>';
@@ -570,7 +573,7 @@
     editing = ds(d); const e = entries[editing] || {};
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
-    $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off;
+    $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off; $('fOn').checked = !!e.on;
     openWorks(); updCalc(); $('mask').classList.add('show');
   }
 
@@ -605,22 +608,24 @@
   $('wAdd').onclick = addWork;
   $('wIn').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addWork(); } };
   function updCalc() {
-    const c = calcDay({ in: $('fIn').value, out: $('fOut').value, off: $('fOff').checked }, editing);
+    const c = calcDay({ in: $('fIn').value, out: $('fOut').value, off: $('fOff').checked, on: $('fOn').checked }, editing);
     $('fCalc').textContent = c ? '実働 ' + fmt(c.total) + '（時間内 ' + fmt(c.inside) + ' / 時間外 ' + fmt(c.outside) + '）' : '';
   }
-  $('fIn').oninput = updCalc; $('fOut').oninput = updCalc; $('fOff').onchange = updCalc;
+  $('fIn').oninput = updCalc; $('fOut').oninput = updCalc;
+  $('fOff').onchange = () => { if ($('fOff').checked) $('fOn').checked = false; updCalc(); };
+  $('fOn').onchange = () => { if ($('fOn').checked) $('fOff').checked = false; updCalc(); }; // 2つ同時には付けない
   $('qTeiji').onclick = () => { $('fIn').value = cfg.defaultIn; $('fOut').value = cfg.defaultOut; $('fOff').checked = false; updCalc(); };
   $('qClear').onclick = () => { $('fIn').value = ''; $('fOut').value = ''; updCalc(); };
   $('cancel').onclick = () => $('mask').classList.remove('show');
   $('mask').onclick = ev => { if (ev.target === $('mask')) $('mask').classList.remove('show'); };
   $('save').onclick = () => {
-    const d = { date: editing, in: $('fIn').value, out: $('fOut').value, memo: $('fMemo').value.trim(), off: $('fOff').checked };
+    const d = { date: editing, in: $('fIn').value, out: $('fOut').value, memo: $('fMemo').value.trim(), off: $('fOff').checked, on: $('fOn').checked };
     addWork(); // 「追加」を押し忘れても入るように
     const w = { add: works.filter(x => x.on && !x.id).map(x => x.title), del: works.filter(x => !x.on && x.id).map(x => x.id) };
     const job = w.add.length || w.del.length;
     $('save').disabled = true;
     call('saveDay', job ? { ...d, works: w } : d).then(r => {
-      if (!d.in && !d.out && !d.memo && !d.off) delete entries[editing]; else entries[editing] = d;
+      if (!d.in && !d.out && !d.memo && !d.off && !d.on) delete entries[editing]; else entries[editing] = d;
       
       if (job && r && r.ups) {
         jobs = jobs.filter(j => !r.dels.includes(j.id) && !r.ups.some(u => u.id === j.id)).concat(r.ups);
