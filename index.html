@@ -169,7 +169,7 @@
     .dlg label { font-size: 12px; margin-bottom: 2px; }
     .dlg input[type=time] { font-size: 16px; padding: 6px; }
     .dlg input[type=text], .dlg input[type=date], .wadd input { font-size: 14px; padding: 7px; }
-    .dlg textarea { font-size: 14px; height: 54px; padding: 6px; }
+    .dlg textarea { font-size: 16px; height: 54px; padding: 6px; } /* 16px未満だと文字が入らないスマホがあった */
     .dlg button { font-size: 14px; padding: 9px; }
     .dlg .sw button { padding: 0; }
     .dlg .wadd input[type=text] { margin-bottom: 0; } .dlg .wks button { padding: 6px 11px; }
@@ -215,7 +215,7 @@
     <div class="wks" id="wks"></div>
     <div class="wadd"><input type="text" id="wIn" list="jList" maxlength="200" placeholder="例）12C A型#3" autocomplete="off"><button type="button" id="wAdd">追加</button></div>
     <label>備考（一言メモ）</label>
-    <textarea id="fMemo" placeholder="例）残業40分"></textarea>
+    <textarea id="fMemo" placeholder="例）残業40分" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
     <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
     <div class="chk"><input type="checkbox" id="fOn"><label for="fOn" style="margin:0;font-size:16px;color:#222">会社指定出勤日（土日でも平日と同じ計算）</label></div>
     <div class="btns">
@@ -236,7 +236,7 @@
     </div>
     <label>色</label><div class="sw" id="jSw"></div>
     <label for="jMemo">メモ</label>
-    <textarea id="jMemo" maxlength="1000"></textarea>
+    <textarea id="jMemo" maxlength="1000" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
     <div class="calc" id="jErr" style="color:#d00000"></div>
     <div class="btns">
       <button class="del" id="jDel">削除</button>
@@ -278,15 +278,6 @@
     };
   })();
   if (DBG) {
-    // 試しの欄：どの形なら文字が入るかを見る（調べ用の画面のときだけ出る）
-    const tests = document.createElement('div');
-    tests.style.cssText = 'border:2px dashed #e08000;padding:6px;margin:6px 0;font-size:12px';
-    tests.innerHTML = '試しの欄（A〜Dそれぞれに打ってみてください）' +
-      '<div>A 何も飾りなしの複数行</div><textarea id="tA" style="all:revert;width:95%;height:40px"></textarea>' +
-      '<div>B 複数行・自動修正なし</div><textarea id="tB" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" style="width:95%;height:40px;font-size:16px"></textarea>' +
-      '<div>C 1行の欄</div><input id="tC" type="text" style="width:95%;font-size:16px">' +
-      '<div>D 書ける箱</div><div id="tD" contenteditable="true" style="border:1px solid #888;min-height:40px;width:95%;font-size:16px;background:#fff"></div>';
-    document.getElementById('fMemo').after(tests);
     dlog('版', document.lastModified, (navigator.userAgent.match(/(Android [\d.]+|Chrome\/[\d.]+|SamsungBrowser\/[\d.]+|wv)/g) || []).join(' '));
     const nm = el => !el ? '-' : el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : el.tagName;
     const val = el => !el ? '' : 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : el.isContentEditable ? ' len=' + el.textContent.length + ' "' + el.textContent.slice(-8) + '"' : '';
