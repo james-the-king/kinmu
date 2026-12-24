@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#e6e6e6">
@@ -685,7 +685,7 @@
     $('jErr').textContent = '';
     $('jDel').style.display = job ? '' : 'none'; $('jDel').textContent = '削除';
     fillList();
-    $('jMask').classList.add('show'); $('jTitle').focus();
+    $('jMask').classList.add('show'); fitMask(); $('jTitle').focus();
   }
   const closeJob = () => $('jMask').classList.remove('show');
   $('jTitle').oninput = () => { const t = titles.find(x => x.title === $('jTitle').value); if (t) setColor(t.color); };
@@ -719,7 +719,7 @@
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
     $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off; $('fOn').checked = !!e.on;
-    openWorks(); updCalc(); $('mask').classList.add('show');
+    openWorks(); updCalc(); $('mask').classList.add('show'); fitMask();
   }
 
   // 仕事欄：その日の仕事と、前に仕事を入れた日（10日前まで）の仕事をボタンで出す
@@ -771,6 +771,19 @@
     applyRec(x); outbox.push(x); log.push(x); keepOut(); cachePut();
     $('mask').classList.remove('show'); render(); status(); flush();
   };
+  // スマホのキーボードが出たとき、入力画面がキーボードの後ろに隠れないようにする
+  const vv = window.visualViewport;
+  function fitMask() {
+    document.querySelectorAll('.mask').forEach(m => {
+      if (vv && m.classList.contains('show')) { m.style.top = vv.offsetTop + 'px'; m.style.height = vv.height + 'px'; m.style.bottom = 'auto'; }
+      else { m.style.top = m.style.height = m.style.bottom = ''; }
+    });
+  }
+  if (vv) { vv.addEventListener('resize', fitMask); vv.addEventListener('scroll', fitMask); }
+  document.addEventListener('focusin', ev => {
+    const f = ev.target; if (!f.closest || !f.closest('.dlg') || !f.matches('textarea, input[type=text], input[type=time], input[type=date]')) return;
+    setTimeout(() => { fitMask(); f.scrollIntoView({ block: 'center' }); }, 350); // キーボードが出きってから、入れている欄を見える所へ
+  });
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
 
   $('prev').onclick = () => shift(-1);
