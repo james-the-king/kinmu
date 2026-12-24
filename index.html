@@ -59,6 +59,7 @@
   .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end;
     justify-content: center; z-index: 20; }
   .mask.show { display: flex; }
+  html.modal, html.modal body { overflow: hidden; } /* 入力画面が出ている間は裏の一覧を動かさない */
   .dlg { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 16px 16px 22px;
     max-height: 100%; overflow-y: auto; }
   .wks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; } .wks:empty { display: none; }
@@ -281,7 +282,7 @@
     const nm = el => !el ? '-' : el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : el.tagName;
     const val = el => el && 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : '';
     ['focusin', 'focusout'].forEach(t => document.addEventListener(t, e => dlog(t, nm(e.target)), true));
-    ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend'].forEach(t =>
+    ['keydown', 'keyup', 'keypress', 'textInput', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'select'].forEach(t =>
       document.addEventListener(t, e => {
         if (!e.target.closest || !e.target.closest('.dlg')) return;
         dlog(t, nm(e.target), e.key !== undefined ? 'key=' + e.key + '/' + e.keyCode : '', e.inputType || '', e.data != null ? 'data="' + e.data + '"' : '',
@@ -290,9 +291,12 @@
     ['keydown', 'beforeinput'].forEach(t => document.addEventListener(t, e => { if (e.defaultPrevented) dlog('!!', t, 'が止められた', nm(e.target)); }, false));
     document.addEventListener('pointerdown', e => {
       const hit = document.elementFromPoint(e.clientX, e.clientY);
-      dlog('tap', Math.round(e.clientX) + ',' + Math.round(e.clientY), 'target=' + nm(e.target), 'top=' + nm(hit), 'active=' + nm(document.activeElement));
+      dlog('tap', Math.round(e.clientX) + ',' + Math.round(e.clientY), 'target=' + nm(e.target), 'top=' + nm(hit), 'active=' + nm(document.activeElement), 'focus=' + document.hasFocus(), 'y=' + Math.round(scrollY));
     }, true);
     document.addEventListener('visibilitychange', () => dlog('visible', document.visibilityState));
+    addEventListener('blur', () => dlog('window blur')); addEventListener('focus', () => dlog('window focus'));
+    document.addEventListener('selectionchange', () => { const a = document.activeElement; if (a && a.id === 'fMemo') dlog('sel', a.selectionStart); });
+    addEventListener('scroll', () => dlog('page scroll', Math.round(scrollY)), { passive: true });
     if (window.visualViewport) visualViewport.addEventListener('resize', () => dlog('vv', Math.round(visualViewport.height) + '/' + innerHeight));
     addEventListener('DOMContentLoaded', () => {
       const m = document.getElementById('fMemo'), d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
@@ -816,12 +820,17 @@
   // スマホのキーボードが出たとき、入力画面がキーボードの後ろに隠れないようにする
   const vv = window.visualViewport;
   function fitMask() {
+    let open = false;
     document.querySelectorAll('.mask').forEach(m => {
-      if (vv && m.classList.contains('show')) { m.style.top = vv.offsetTop + 'px'; m.style.height = vv.height + 'px'; m.style.bottom = 'auto'; }
-      else { m.style.top = m.style.height = m.style.bottom = ''; }
+      const on = m.classList.contains('show'); open = open || on;
+      const top = vv && on ? vv.offsetTop + 'px' : '', h = vv && on ? vv.height + 'px' : '';
+      if (m.style.top !== top) m.style.top = top; // 変わったときだけ書く
+      if (m.style.height !== h) { m.style.height = h; m.style.bottom = h ? 'auto' : ''; }
     });
+    document.documentElement.classList.toggle('modal', open);
   }
-  if (vv) { vv.addEventListener('resize', fitMask); vv.addEventListener('scroll', fitMask); }
+  if (vv) vv.addEventListener('resize', fitMask);
+  new MutationObserver(fitMask).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
   document.addEventListener('focusin', ev => {
     const f = ev.target; if (!f.closest || !f.closest('.dlg') || !f.matches('textarea, input[type=text], input[type=time], input[type=date]')) return;
     setTimeout(() => { fitMask(); f.scrollIntoView({ block: 'center' }); }, 350); // キーボードが出きってから、入れている欄を見える所へ
