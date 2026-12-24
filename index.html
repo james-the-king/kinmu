@@ -214,8 +214,9 @@
     <label for="wIn">仕事（前の日と同じなら線が伸びます）</label>
     <div class="wks" id="wks"></div>
     <div class="wadd"><input type="text" id="wIn" list="jList" maxlength="200" placeholder="例）12C A型#3" autocomplete="off"><button type="button" id="wAdd">追加</button></div>
-    <label>備考（一言メモ）</label>
-    <textarea id="fMemo" placeholder="例）残業40分" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+    <label for="fMemo">備考（一言メモ）　例：残業40分</label>
+    <!-- 複数行の欄に薄い例の字（placeholder）を入れると、一部のスマホで文字が入らなくなる -->
+    <textarea id="fMemo" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
     <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
     <div class="chk"><input type="checkbox" id="fOn"><label for="fOn" style="margin:0;font-size:16px;color:#222">会社指定出勤日（土日でも平日と同じ計算）</label></div>
     <div class="btns">
@@ -278,15 +279,6 @@
     };
   })();
   if (DBG) {
-    // 試しの欄：備考欄とBとの違いを1つずつ変えて、どれが原因かを見る（調べ用の画面のときだけ出る）
-    const tests = document.createElement('div');
-    tests.style.cssText = 'border:2px dashed #e08000;padding:6px;margin:6px 0;font-size:12px';
-    tests.innerHTML = '試しの欄（E〜Hそれぞれに打ってみてください）' +
-      '<div>E 備考欄と同じ・例の字あり</div><textarea id="tE" placeholder="例）残業40分" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>' +
-      '<div>F 備考欄と同じ・例の字なし</div><textarea id="tF" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>' +
-      '<div>G 例の字あり・開くときに中身を入れ直す</div><textarea id="tG" placeholder="例）残業40分" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>' +
-      '<div>H この前のB</div><textarea id="tH" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" style="width:95%;height:40px;font-size:16px"></textarea>';
-    document.getElementById('fMemo').after(tests);
     dlog('版', document.lastModified, (navigator.userAgent.match(/(Android [\d.]+|Chrome\/[\d.]+|SamsungBrowser\/[\d.]+|wv)/g) || []).join(' '));
     const nm = el => !el ? '-' : el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : el.tagName;
     const val = el => !el ? '' : 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : el.isContentEditable ? ' len=' + el.textContent.length + ' "' + el.textContent.slice(-8) + '"' : '';
@@ -769,7 +761,7 @@
   // ---------- 入力 ----------
   let editing = null;
   function openDlg(d) {
-    dlog('openDlg', ds(d)); if (DBG) $('tG').value = '';
+    dlog('openDlg', ds(d));
     editing = ds(d); const e = entries[editing] || {};
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
