@@ -261,6 +261,46 @@
   const WD = ['日','月','火','水','木','金','土'];
   const $ = id => document.getElementById(id);
 
+  // ---------- 調べ用（URLの最後に ?debug=1 を付けたときだけ。画面の上に動きの記録を出す） ----------
+  const DBG = /[?&]debug=1/.test(location.search);
+  const dlog = !DBG ? () => {} : (() => {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:0;right:0;top:0;max-height:38vh;overflow:hidden;z-index:99;pointer-events:none;' +
+      'background:rgba(255,255,210,.93);color:#000;font:10px/1.25 monospace;padding:2px 4px;white-space:pre-wrap;word-break:break-all;border-bottom:1px solid #999';
+    const lines = [], t0 = Date.now();
+    addEventListener('DOMContentLoaded', () => document.body.appendChild(box));
+    if (document.body) document.body.appendChild(box);
+    return (...a) => {
+      lines.push(((Date.now() - t0) / 1000).toFixed(1) + ' ' + a.join(' '));
+      if (lines.length > 28) lines.shift();
+      box.textContent = lines.slice().reverse().join('\n'); // 新しいものが上
+    };
+  })();
+  if (DBG) {
+    dlog('版', document.lastModified, (navigator.userAgent.match(/(Android [\d.]+|Chrome\/[\d.]+|SamsungBrowser\/[\d.]+|wv)/g) || []).join(' '));
+    const nm = el => !el ? '-' : el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : el.tagName;
+    const val = el => el && 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : '';
+    ['focusin', 'focusout'].forEach(t => document.addEventListener(t, e => dlog(t, nm(e.target)), true));
+    ['keydown', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend'].forEach(t =>
+      document.addEventListener(t, e => {
+        if (!e.target.closest || !e.target.closest('.dlg')) return;
+        dlog(t, nm(e.target), e.key !== undefined ? 'key=' + e.key + '/' + e.keyCode : '', e.inputType || '', e.data != null ? 'data="' + e.data + '"' : '',
+          e.defaultPrevented ? 'PREVENTED' : '', e.isComposing ? 'comp' : '', val(e.target));
+      }, true));
+    ['keydown', 'beforeinput'].forEach(t => document.addEventListener(t, e => { if (e.defaultPrevented) dlog('!!', t, 'が止められた', nm(e.target)); }, false));
+    document.addEventListener('pointerdown', e => {
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      dlog('tap', Math.round(e.clientX) + ',' + Math.round(e.clientY), 'target=' + nm(e.target), 'top=' + nm(hit), 'active=' + nm(document.activeElement));
+    }, true);
+    document.addEventListener('visibilitychange', () => dlog('visible', document.visibilityState));
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => dlog('vv', Math.round(visualViewport.height) + '/' + innerHeight));
+    addEventListener('DOMContentLoaded', () => {
+      const m = document.getElementById('fMemo'), d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      Object.defineProperty(m, 'value', { get() { return d.get.call(this); }, set(v) { dlog('script set memo', '"' + String(v).slice(0, 10) + '"'); d.set.call(this, v); } });
+      setInterval(() => { const a = document.activeElement; if (a && a.id === 'fMemo') { const v = d.get.call(a); if (v !== m._last) { dlog('memo now len=' + v.length); m._last = v; } } }, 500);
+    });
+  }
+
   // ---------- サーバー呼び出し（合言葉つき） ----------
   const API = 'https://script.google.com/macros/s/AKfycbz4dTczgoapcswpUz5XojWIvkQyO5KAiqv7MpwwtpojjuZNTdkkmZ394JIYRMObGf4EWA/exec';
   const KEY = 'kinmu_key';
@@ -341,6 +381,7 @@
   const wide = matchMedia('(min-width: 900px) and (min-height: 500px)');
   const isCal = () => wide.matches && localStorage.getItem('kinmu_mode') !== 'list';
   function render() {
+    dlog('render');
     const cal = isCal();
     document.body.classList.toggle('cal', cal);
     $('modeBtn').textContent = cal ? '一覧' : 'カレンダー';
@@ -426,15 +467,15 @@
       const before = shown ? snap() : '';
       entries = r.entries || {}; holidays = r.holidays || {}; jobs = r.jobs || []; titles = r.titles || [];
       overlay(t0);
-      fresh = true; lastFresh = Date.now(); cachePut();
+      fresh = true; lastFresh = Date.now(); cachePut(); dlog('最新が届いた');
       if (!shown || snap() !== before) safeRender();
       status();
-      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; f(); }
+      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; dlog('待っていた入力画面を開く'); f(); }
     }).catch(err => {
       if (want !== cur) return;
       if (!shown) { $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err)) + '</div>'; return; }
       loadFailed = true; status();
-      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; f(); }
+      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; dlog('待っていた入力画面を開く'); f(); }
     });
   }
 
@@ -715,6 +756,7 @@
   // ---------- 入力 ----------
   let editing = null;
   function openDlg(d) {
+    dlog('openDlg', ds(d));
     editing = ds(d); const e = entries[editing] || {};
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
@@ -823,7 +865,7 @@
       for (let i = 0; i < 20 && busy; i++) await new Promise(f => setTimeout(f, 500));
       if (busy || document.querySelector('.mask.show')) { checkedAt = 0; return; }
       sessionStorage.setItem('kinmu_reload', String(live));
-      location.reload();
+      dlog('開き直す'); location.reload();
     } catch (e) { /* 電波がないときなどは、そのまま使う */ }
   }
   document.addEventListener('visibilitychange', () => {
