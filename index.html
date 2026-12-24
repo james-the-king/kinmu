@@ -59,7 +59,6 @@
   .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end;
     justify-content: center; z-index: 20; }
   .mask.show { display: flex; }
-  html.modal, html.modal body { overflow: hidden; } /* 入力画面が出ている間は裏の一覧を動かさない */
   .dlg { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 16px 16px 22px;
     max-height: 100%; overflow-y: auto; }
   .wks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; } .wks:empty { display: none; }
@@ -214,10 +213,7 @@
     <label for="wIn">仕事（前の日と同じなら線が伸びます）</label>
     <div class="wks" id="wks"></div>
     <div class="wadd"><input type="text" id="wIn" list="jList" maxlength="200" placeholder="例）12C A型#3" autocomplete="off"><button type="button" id="wAdd">追加</button></div>
-    <label for="fMemo" id="fMemoL">備考（一言メモ）　例：残業40分</label>
-    <!-- 一部のスマホは、最初に押した複数行の欄に文字が入らない。スマホでは1行の欄で始め、改行したら複数行に変える -->
-    <input type="text" id="fMemo1" autocomplete="off" enterkeyhint="enter" style="display:none">
-    <input type="text" id="fPrx" tabindex="-1" aria-hidden="true" autocomplete="off" style="position:absolute;opacity:0;width:1px;height:1px;padding:0;border:0;margin:0">
+    <label for="fMemo">備考（一言メモ）　例：残業40分</label>
     <textarea id="fMemo" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
     <div class="chk"><input type="checkbox" id="fOff"><label for="fOff" style="margin:0;font-size:16px;color:#222">会社指定休日</label></div>
     <div class="chk"><input type="checkbox" id="fOn"><label for="fOn" style="margin:0;font-size:16px;color:#222">会社指定出勤日（土日でも平日と同じ計算）</label></div>
@@ -264,6 +260,21 @@
 (function () {
   const WD = ['日','月','火','水','木','金','土'];
   const $ = id => document.getElementById(id);
+
+  // ---------- 調べ用の条件違い（?t=2〜4。原因がわかったら消す） ----------
+  const TV = +(new URLSearchParams(location.search).get('t') || 1);
+  if (TV > 1) {
+    const s = document.createElement('style'), bar = document.createElement('div');
+    if (TV === 2) { // 画面の設定と候補の一覧を外す
+      document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1';
+      document.querySelectorAll('[list]').forEach(e => e.removeAttribute('list'));
+    }
+    if (TV === 3) s.textContent = '.mask{position:absolute!important;top:0;bottom:auto!important}.dlg{overflow:visible!important;max-height:none!important}'; // 固定をやめる
+    if (TV === 4) { bar.innerHTML = '<textarea style="width:95%;height:60px;font-size:16px"></textarea>'; } // 入力画面の外の欄
+    bar.prepend('調べ用 ' + TV + (TV === 4 ? '：この下の欄に最初に打つ' : '')); bar.style.cssText = 'background:#ffe08a;padding:4px 8px;font-size:13px';
+    document.head.appendChild(s); document.body.prepend(bar);
+    if (TV === 3) addEventListener('click', () => { if (document.querySelector('.mask.show')) scrollTo(0, 0); });
+  }
 
   // ---------- 調べ用（URLの最後に ?debug=1 を付けたときだけ。画面の上に動きの記録を出す） ----------
   const DBG = /[?&]debug=1/.test(location.search);
@@ -326,21 +337,25 @@
     if (r.error) throw new Error('サーバーのエラー（' + r.error + '）');
     return r.ok;
   }
-  function askKey(msg) { $('kErr').textContent = msg || ''; $('kMask').classList.add('show'); }
-  $('kOk').onclick = async () => {
-    const k = $('kIn').value.trim();
+  // 合言葉（パスワード）の欄は、要るときだけ画面に置く。隠れたままあると、スマホの自動入力が
+  // ほかの欄までログイン用と見なして、最初に押した欄の入力をじゃますることがある
+  const kMask = $('kMask'), kErr = $('kErr'), kOk = $('kOk'), kIn = $('kIn');
+  function askKey(msg) { if (!kMask.isConnected) document.body.appendChild(kMask); kErr.textContent = msg || ''; kMask.classList.add('show'); }
+  kOk.onclick = async () => {
+    const k = kIn.value.trim();
     if (!k) return;
-    $('kOk').disabled = true; $('kErr').textContent = '確認中…';
+    kOk.disabled = true; kErr.textContent = '確認中…';
     try {
       const r = await post(k, 'getConfig', []);
-      if (r.error === 'key') { $('kErr').textContent = '合言葉が違います'; return; }
+      if (r.error === 'key') { kErr.textContent = '合言葉が違います'; return; }
       if (r.error) throw new Error(r.error);
-      localStorage.setItem(KEY, k); $('kIn').value = '';
-      $('kMask').classList.remove('show'); start(r.ok);
-    } catch (e) { $('kErr').textContent = 'つながりませんでした：' + e.message; }
-    finally { $('kOk').disabled = false; }
+      localStorage.setItem(KEY, k); kIn.value = '';
+      kMask.classList.remove('show'); kMask.remove(); start(r.ok);
+    } catch (e) { kErr.textContent = 'つながりませんでした：' + e.message; }
+    finally { kOk.disabled = false; }
   };
-  $('kIn').onkeydown = ev => { if (ev.key === 'Enter') $('kOk').click(); };
+  kIn.onkeydown = ev => { if (ev.key === 'Enter') kOk.click(); };
+  if (localStorage.getItem(KEY)) kMask.remove();
 
   // ---------- 時間計算 ----------
   const toMin = s => { if (!s) return null; const [h, m] = s.split(':').map(Number); return h * 60 + m; };
@@ -733,7 +748,7 @@
     $('jErr').textContent = '';
     $('jDel').style.display = job ? '' : 'none'; $('jDel').textContent = '削除';
     fillList();
-    $('jMask').classList.add('show'); fitMask(); $('jTitle').focus();
+    $('jMask').classList.add('show'); $('jTitle').focus();
   }
   const closeJob = () => $('jMask').classList.remove('show');
   $('jTitle').oninput = () => { const t = titles.find(x => x.title === $('jTitle').value); if (t) setColor(t.color); };
@@ -767,9 +782,8 @@
     editing = ds(d); const e = entries[editing] || {};
     $('dTitle').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）';
     $('fIn').value = e.in || ''; $('fOut').value = e.out || '';
-    setMemo(e.memo || ''); $('fOff').checked = !!e.off; $('fOn').checked = !!e.on;
-    if (document.activeElement) document.activeElement.blur(); // 前の入力欄の選択を残さない
-    openWorks(); updCalc(); $('mask').classList.add('show'); fitMask();
+    $('fMemo').value = e.memo || ''; $('fOff').checked = !!e.off; $('fOn').checked = !!e.on;
+    openWorks(); updCalc(); $('mask').classList.add('show');
   }
 
   // 仕事欄：その日の仕事と、前に仕事を入れた日（10日前まで）の仕事をボタンで出す
@@ -801,35 +815,6 @@
     $('wIn').value = ''; drawWorks();
   }
   $('wAdd').onclick = addWork;
-
-  // 備考欄。中身はいつも fMemo（複数行）に置き、スマホで1行のときは fMemo1 に打って写す
-  const touch = matchMedia('(pointer: coarse)');
-  function showMemo(one) {
-    $('fMemo1').style.display = one ? '' : 'none'; $('fMemo').style.display = one ? 'none' : '';
-    $('fMemoL').htmlFor = one ? 'fMemo1' : 'fMemo';
-  }
-  function setMemo(v) { $('fMemo').value = v; $('fMemo1').value = v; showMemo(touch.matches && !v.includes('\n')); }
-  $('fMemo1').oninput = () => { $('fMemo').value = $('fMemo1').value; };
-  $('fMemo1').onkeydown = ev => {
-    if (ev.key !== 'Enter' || ev.isComposing) return;
-    ev.preventDefault();
-    const i = $('fMemo1'), a = i.selectionStart, z = i.selectionEnd, v = i.value;
-    $('fMemo').value = v.slice(0, a) + '\n' + v.slice(z);
-    showMemo(false); $('fMemo').focus(); $('fMemo').setSelectionRange(a + 1, a + 1);
-  };
-  // もう複数行になっている備考を最初に押したとき：1行の欄でキーボードを出してから移る
-  let viaPrx = false;
-  $('fMemo').addEventListener('mousedown', ev => {
-    const a = document.activeElement;
-    viaPrx = touch.matches && !(a && a.matches('textarea, input[type=text]'));
-    if (viaPrx) ev.preventDefault();
-  });
-  $('fMemo').addEventListener('click', () => {
-    if (!viaPrx) return;
-    viaPrx = false; $('fPrx').value = ''; $('fPrx').focus({ preventScroll: true });
-    setTimeout(() => { if (document.activeElement === $('fPrx')) $('fMemo').focus(); }, 600);
-  });
-  $('wIn').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); addWork(); } };
   function updCalc() {
     const c = calcDay({ in: $('fIn').value, out: $('fOut').value, off: $('fOff').checked, on: $('fOn').checked }, editing);
     $('fCalc').textContent = c ? '実働 ' + fmt(c.total) + '（時間内 ' + fmt(c.inside) + ' / 時間外 ' + fmt(c.outside) + '）' : '';
@@ -849,24 +834,6 @@
     applyRec(x); outbox.push(x); log.push(x); keepOut(); cachePut();
     $('mask').classList.remove('show'); render(); status(); flush();
   };
-  // スマホのキーボードが出たとき、入力画面がキーボードの後ろに隠れないようにする
-  const vv = window.visualViewport;
-  function fitMask() {
-    let open = false;
-    document.querySelectorAll('.mask').forEach(m => {
-      const on = m.classList.contains('show'); open = open || on;
-      const top = vv && on ? vv.offsetTop + 'px' : '', h = vv && on ? vv.height + 'px' : '';
-      if (m.style.top !== top) m.style.top = top; // 変わったときだけ書く
-      if (m.style.height !== h) { m.style.height = h; m.style.bottom = h ? 'auto' : ''; }
-    });
-    document.documentElement.classList.toggle('modal', open);
-  }
-  if (vv) vv.addEventListener('resize', fitMask);
-  new MutationObserver(fitMask).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  document.addEventListener('focusin', ev => {
-    const f = ev.target; if (f.id === 'fPrx' || !f.closest || !f.closest('.dlg') || !f.matches('textarea, input[type=text], input[type=time], input[type=date]')) return;
-    setTimeout(() => { fitMask(); f.scrollIntoView({ block: 'center' }); }, 350); // キーボードが出きってから、入れている欄を見える所へ
-  });
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
 
   $('prev').onclick = () => shift(-1);
