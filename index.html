@@ -278,9 +278,18 @@
     };
   })();
   if (DBG) {
+    // 試しの欄：どの形なら文字が入るかを見る（調べ用の画面のときだけ出る）
+    const tests = document.createElement('div');
+    tests.style.cssText = 'border:2px dashed #e08000;padding:6px;margin:6px 0;font-size:12px';
+    tests.innerHTML = '試しの欄（A〜Dそれぞれに打ってみてください）' +
+      '<div>A 何も飾りなしの複数行</div><textarea id="tA" style="all:revert;width:95%;height:40px"></textarea>' +
+      '<div>B 複数行・自動修正なし</div><textarea id="tB" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" style="width:95%;height:40px;font-size:16px"></textarea>' +
+      '<div>C 1行の欄</div><input id="tC" type="text" style="width:95%;font-size:16px">' +
+      '<div>D 書ける箱</div><div id="tD" contenteditable="true" style="border:1px solid #888;min-height:40px;width:95%;font-size:16px;background:#fff"></div>';
+    document.getElementById('fMemo').after(tests);
     dlog('版', document.lastModified, (navigator.userAgent.match(/(Android [\d.]+|Chrome\/[\d.]+|SamsungBrowser\/[\d.]+|wv)/g) || []).join(' '));
     const nm = el => !el ? '-' : el.id ? '#' + el.id : el.className ? '.' + String(el.className).split(' ')[0] : el.tagName;
-    const val = el => el && 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : '';
+    const val = el => !el ? '' : 'value' in el ? ' len=' + el.value.length + ' "' + el.value.slice(-8) + '"' : el.isContentEditable ? ' len=' + el.textContent.length + ' "' + el.textContent.slice(-8) + '"' : '';
     ['focusin', 'focusout'].forEach(t => document.addEventListener(t, e => dlog(t, nm(e.target)), true));
     ['keydown', 'keyup', 'keypress', 'textInput', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'select'].forEach(t =>
       document.addEventListener(t, e => {
