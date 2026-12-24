@@ -87,6 +87,10 @@
   .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #333; color: #fff;
     padding: 8px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; z-index: 30; }
   .toast.show { opacity: .92; }
+  .st { position: fixed; left: 12px; bottom: 64px; z-index: 29; background: #fff; color: #666; border: 1px solid #ccc;
+    padding: 3px 10px; border-radius: 12px; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .st:empty { display: none; }
+  .st.warn { color: #c00000; border-color: #e3a0a0; cursor: pointer; }
   /* パソコン用カレンダー */
   #modeBtn { display: none; }
   @media (min-width: 900px) and (min-height: 500px) { #modeBtn { display: flex; } }
@@ -156,7 +160,8 @@
     footer .in > div { padding: 0; border-right: .5px solid #555; }
     footer .l { font-size: 11px; line-height: 15px; border-bottom: .5px solid #555; } footer .v { font-size: 11px; line-height: 16px; }
     footer .in div div { padding: 0; border-right: none; }
-    .toast { bottom: 46px; font-size: 13px; }
+    .toast { bottom: 72px; font-size: 13px; }
+    .st { left: 6px; bottom: 40px; font-size: 11px; padding: 2px 8px; }
     /* 入力画面 */
     .dlg { padding: 12px 12px 16px; }
     .dlg h2 { font-size: 16px; margin-bottom: 8px; }
@@ -249,6 +254,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="st" id="st"></div>
 
 <script>
 (function () {
@@ -366,7 +372,7 @@
         '<div class="cell-t">' + (e.in || '') + '</div>' +
         '<div class="cell-t">' + (e.out || '') + '</div>' +
         '<div class="cell-m">' + memo + '</div>';
-      row.onclick = () => openDlg(d);
+      row.onclick = () => whenFresh(() => openDlg(d));
       list.appendChild(row);
     });
     $('tTotal').textContent = fmt(T.total); $('tIn').textContent = fmt(T.inside);
@@ -378,18 +384,155 @@
   const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
   let firstLoad = true;
-  function load() {
+  // 前に見た月の内容をこの端末に覚えておき、開いたらすぐ出す。裏で取り直して、違っていたら入れ替える
+  const CACHE = 'kinmu_cache';
+  const mkey = () => cur.y + '-' + pad(cur.m);
+  function cacheGet(k) { try { return (JSON.parse(localStorage.getItem(CACHE)) || {})[k] || null; } catch (e) { return null; } }
+  function cachePut() {
+    if (!cur) return;
+    try {
+      const all = JSON.parse(localStorage.getItem(CACHE) || '{}');
+      all[mkey()] = { entries, holidays, jobs, titles, at: Date.now() };
+      Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(6).forEach(k => delete all[k]); // 6か月分まで
+      localStorage.setItem(CACHE, JSON.stringify(all));
+    } catch (e) { /* 入りきらないときは覚えないだけ */ }
+  }
+  let fresh = false, loadFailed = false, lastFresh = 0, pending = null, dirty = false, tick = 0;
+  const snap = () => JSON.stringify([entries, holidays, jobs]);
+  const safeRender = () => { if (!cfg || !days.length) return; if (drag) dirty = true; else render(); };
+  /** 最新の内容が届いてから入力画面を開く（古い内容で上書きしないため） */
+  function whenFresh(fn) {
+    if (fresh || loadFailed) return fn();
+    pending = fn; toast('最新の内容を読み込み中…');
+  }
+  function load(quiet) {
     $('ym').textContent = cur.y + '/' + pad(cur.m);
     const [s, e] = periodOf(cur.y, cur.m);
     days = []; for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
-    $('list').innerHTML = '<div class="loading">読み込み中…</div>';
-    const want = cur;
+    fresh = false; loadFailed = false; if (!quiet) pending = null;
+    const c = quiet ? null : cacheGet(mkey());
+    let shown = !!quiet;
+    if (c) {
+      entries = c.entries || {}; holidays = c.holidays || {}; jobs = c.jobs || []; titles = c.titles || [];
+      overlay(-1); render(); shown = true;
+    } else if (!quiet) {
+      entries = {}; jobs = [];
+      $('list').innerHTML = '<div class="loading">読み込み中…</div>';
+    }
+    status();
+    const want = cur, t0 = ++tick;
     call('getRange', ds(addD(gridStart(), -10)), ds(gridEnd())).then(r => {
       if (want !== cur) return;
-      entries = r.entries || {}; holidays = r.holidays || {}; jobs = r.jobs || []; titles = r.titles || []; render();
-    })
-      .catch(err => { $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err)) + '</div>'; });
+      const before = shown ? snap() : '';
+      entries = r.entries || {}; holidays = r.holidays || {}; jobs = r.jobs || []; titles = r.titles || [];
+      overlay(t0);
+      fresh = true; lastFresh = Date.now(); cachePut();
+      if (!shown || snap() !== before) safeRender();
+      status();
+      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; f(); }
+    }).catch(err => {
+      if (want !== cur) return;
+      if (!shown) { $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err)) + '</div>'; return; }
+      loadFailed = true; status();
+      if (pending && !document.querySelector('.mask.show')) { const f = pending; pending = null; f(); }
+    });
   }
+
+  // ---------- 保存（先に画面を閉じて、裏で送る） ----------
+  // 送り終わるまで「未送信」としてこの端末に控える。電波が戻ったとき・次に開いたときに送り直す
+  const OUTBOX = 'kinmu_outbox';
+  let outbox = []; try { outbox = JSON.parse(localStorage.getItem(OUTBOX)) || []; } catch (e) { outbox = []; }
+  const keepOut = () => { try { localStorage.setItem(OUTBOX, JSON.stringify(outbox)); } catch (e) {} };
+  const log = outbox.slice(); // この画面で入れた保存（届いた内容に重ねる）
+  let sending = false, sendErr = null;
+  const isTmp = id => outbox.some(x => (x.tmp || []).includes(id));
+  /** サーバーと同じ決まりで、仕事の線を先に引いておく（仮の線） */
+  function planWorks(list, date, works, newId) {
+    const nd = (d, n) => ds(addD(pd(d), n));
+    const prev = nd(date, -1), next = nd(date, 1), ups = {}, dels = {};
+    let now = list.map(j => ({ ...j }));
+    const put = j => { now = now.filter(x => x.id !== j.id).concat(j); ups[j.id] = j; };
+    const drop = id => { now = now.filter(x => x.id !== id); delete ups[id]; dels[id] = 1; };
+    works.del.forEach(id => {
+      const j = now.find(x => x.id === id);
+      if (!j || j.start > date || j.end < date) return;
+      if (j.start === j.end) drop(id);
+      else if (j.end === date) put({ ...j, end: prev });
+      else if (j.start === date) put({ ...j, start: next });
+      else { put({ ...j, end: prev }); put({ ...j, start: next, id: newId() }); }
+    });
+    works.add.forEach(title => {
+      const mine = now.filter(j => same(j.title) === same(title));
+      if (mine.some(j => j.start <= date && j.end >= date)) return;
+      const left = mine.find(j => j.end === prev), right = mine.find(j => j.start === next);
+      if (left && right) { put({ ...left, end: right.end, memo: [left.memo, right.memo].filter((x, i, a) => x && a.indexOf(x) === i).join('\n') }); drop(right.id); }
+      else if (left) put({ ...left, end: date });
+      else if (right) put({ ...right, start: date });
+      else {
+        const last = mine.sort((a, b) => a.end < b.end ? 1 : -1)[0];
+        const near = now.filter(j => j.end >= nd(date, -14) && j.start <= nd(date, 14)).map(j => j.color);
+        put({ start: date, end: date, title: title.trim(), color: last ? last.color : Object.keys(COLORS).find(c => !near.includes(c)) || '青', memo: '', id: newId() });
+      }
+    });
+    return { ups: Object.values(ups), dels: Object.keys(dels) };
+  }
+  const putJobs = (ups, dels, also) => {
+    jobs = jobs.filter(j => !dels.includes(j.id) && !ups.some(u => u.id === j.id) && !(also || []).includes(j.id)).concat(ups);
+    ups.forEach(u => { titles = [{ title: u.title, color: u.color }].concat(titles.filter(t => t.title !== u.title)); });
+  };
+  /** 1件の保存を画面の内容に重ねる */
+  function applyRec(x) {
+    const d = { ...x.d }; delete d.works;
+    if (!d.in && !d.out && !d.memo && !d.off && !d.on) delete entries[x.date]; else entries[x.date] = d;
+    if (x.r) putJobs(x.r.ups, x.r.dels, x.tmp);
+    else if (x.d.works) {
+      x.tmp = x.tmp || []; let i = 0;
+      const p = planWorks(jobs, x.date, x.d.works, () => (x.tmp[i] = x.tmp[i] || crypto.randomUUID(), x.tmp[i++]));
+      x.info = x.info || {}; // 仮の線の目印（本物のIDに置きかえるときに使う）
+      p.ups.forEach(u => { if (x.tmp.includes(u.id)) x.info[u.id] = { title: u.title, start: u.start }; });
+      putJobs(p.ups, p.dels);
+    }
+  }
+  /** 届いた内容に、まだ届いていない保存・読み込みのあとに届いた保存を重ねる */
+  function overlay(t0) { log.forEach(x => { if (!x.done || x.done > t0) applyRec(x); }); }
+  async function flush() {
+    if (sending || !outbox.length || !localStorage.getItem(KEY)) return;
+    sending = true; status();
+    try {
+      while (outbox.length) {
+        const x = outbox[0];
+        let r;
+        try { r = await call('saveDay', x.d); }
+        catch (e) { sendErr = e; toast('保存できませんでした。未送信として残しています'); break; }
+        sendErr = null;
+        x.done = ++tick; x.r = r && r.ups ? { ups: r.ups, dels: r.dels } : null;
+        outbox.shift();
+        if (x.r && x.tmp && x.tmp.length) { // 仮の線のIDを本物に置きかえる（あとの保存で使うため）
+          const map = {};
+          x.tmp.forEach(t => {
+            const g = (x.info || {})[t], real = g && x.r.ups.find(u => same(u.title) === same(g.title) && u.start === g.start);
+            if (real) map[t] = real.id;
+          });
+          outbox.forEach(y => { if (y.d.works) y.d.works.del = y.d.works.del.map(id => map[id] || id); });
+        }
+        keepOut();
+        if (x.r) { putJobs(x.r.ups, x.r.dels, x.tmp); cachePut(); safeRender(); }
+        else if (cur) cachePut();
+        toast('保存しました' + syncMsg(r));
+      }
+    } finally { sending = false; if (log.length > 100) log.splice(0, log.length - 100); status(); }
+  }
+  function status() {
+    const el = $('st'), n = outbox.length;
+    let t = '', warn = false;
+    if (n && sendErr && !sending) { t = '⚠ 未送信 ' + n + '件（押すと送り直す）'; warn = true; }
+    else if (n) t = '保存中…';
+    else if (loadFailed) { t = '⚠ 前回の内容です（押すと読み直す）'; warn = true; }
+    else if (!fresh && cfg && cur) t = '更新中…';
+    el.textContent = t; el.classList.toggle('warn', warn);
+  }
+  $('st').onclick = () => { if (outbox.length) flush(); else if (loadFailed && cur) load(true); };
+  addEventListener('online', () => flush());
 
   // ---------- カレンダー（パソコン用） ----------
   const COLORS = { '青': '#2f6fde', '緑': '#2e8b4a', '橙': '#d2691e', '赤': '#cc3344', '紫': '#7d4cc2', '水色': '#1287a0', '黄': '#8f7500', '灰': '#666666' };
@@ -498,16 +641,18 @@
     if (!drag) return;
     const g = drag; drag = null;
     document.querySelectorAll('.cday.sel').forEach(c => c.classList.remove('sel'));
+    if (dirty) { dirty = false; render(); if (g.kind !== 'new') return; }
     if (g.kind === 'new') {
-      if (g.from === g.to) openDlg(pd(g.from)); else { const [a, b] = [g.from, g.to].sort(); openJob(null, a, b); }
-    } else if (!g.next) openJob(g.job);
+      if (g.from === g.to) whenFresh(() => openDlg(pd(g.from))); else { const [a, b] = [g.from, g.to].sort(); whenFresh(() => openJob(null, a, b)); }
+    } else if (!fresh || isTmp(g.job.id)) { redraw(jobs); toast(fresh ? '保存中です。少し待ってください' : '最新の内容を読み込み中…'); }
+    else if (!g.next) openJob(g.job);
     else if (g.next.start === g.job.start && g.next.end === g.job.end) redraw(jobs);
     else putJob(g.next).catch(() => {});
   });
   addEventListener('pointercancel', () => { if (drag) { drag = null; render(); } });
   $('list').addEventListener('click', ev => {
     const b = ev.target.closest('.add'); if (!b) return;
-    const d = b.closest('.cday').dataset.d; openJob(null, d, d);
+    const d = b.closest('.cday').dataset.d; whenFresh(() => openJob(null, d, d));
   });
 
   const syncMsg = r => r && r.sync === false ? '（Googleカレンダーには次の保存のときに出し直します）' : '';
@@ -622,17 +767,9 @@
     const d = { date: editing, in: $('fIn').value, out: $('fOut').value, memo: $('fMemo').value.trim(), off: $('fOff').checked, on: $('fOn').checked };
     addWork(); // 「追加」を押し忘れても入るように
     const w = { add: works.filter(x => x.on && !x.id).map(x => x.title), del: works.filter(x => !x.on && x.id).map(x => x.id) };
-    const job = w.add.length || w.del.length;
-    $('save').disabled = true;
-    call('saveDay', job ? { ...d, works: w } : d).then(r => {
-      if (!d.in && !d.out && !d.memo && !d.off && !d.on) delete entries[editing]; else entries[editing] = d;
-      
-      if (job && r && r.ups) {
-        jobs = jobs.filter(j => !r.dels.includes(j.id) && !r.ups.some(u => u.id === j.id)).concat(r.ups);
-        r.ups.forEach(u => { titles = [{ title: u.title, color: u.color }].concat(titles.filter(t => t.title !== u.title)); });
-      }
-      $('mask').classList.remove('show'); render(); toast('保存しました' + syncMsg(r));
-    }).catch(err => toast('保存に失敗：' + err)).finally(() => $('save').disabled = false);
+    const x = { date: editing, d: w.add.length || w.del.length ? { ...d, works: w } : d };
+    applyRec(x); outbox.push(x); log.push(x); keepOut(); cachePut();
+    $('mask').classList.remove('show'); render(); status(); flush();
   };
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); }
 
@@ -640,8 +777,16 @@
   $('next').onclick = () => shift(1);
   $('todayBtn').onclick = () => { if (!cfg) return; cur = monthOfToday(); firstLoad = true; load(); };
 
-  function start(c) { cfg = c; cur = monthOfToday(); firstLoad = true; load(); }
+  function start(c) { cfg = c; localStorage.setItem('kinmu_cfg', JSON.stringify(c)); cur = monthOfToday(); firstLoad = true; load(); flush(); }
+  let savedCfg = null; try { savedCfg = JSON.parse(localStorage.getItem('kinmu_cfg')); } catch (e) {}
   if (!localStorage.getItem(KEY)) { $('list').innerHTML = ''; askKey(); }
+  else if (savedCfg) {
+    start(savedCfg);
+    call('getConfig').then(c => {
+      if (JSON.stringify(c) === JSON.stringify(cfg)) return;
+      cfg = c; localStorage.setItem('kinmu_cfg', JSON.stringify(c)); safeRender();
+    }).catch(() => {});
+  }
   else call('getConfig').then(start).catch(err => {
     $('list').innerHTML = '<div class="loading">読み込みに失敗しました<br>' + esc(String(err.message)) +
       '<br><br><button onclick="location.reload()">もう一度</button></div>';
@@ -668,7 +813,12 @@
       location.reload();
     } catch (e) { /* 電波がないときなどは、そのまま使う */ }
   }
-  document.addEventListener('visibilitychange', checkNew);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    flush();
+    if (cur && fresh && Date.now() - lastFresh > 60000 && !drag && !document.querySelector('.mask.show')) load(true);
+    checkNew();
+  });
   checkNew();
 })();
 </script>
